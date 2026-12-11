@@ -2,6 +2,7 @@
 #include "cMain.h"
 #include"FixFilePerms.h"
 #include "inject.h"
+#include "InjectLog.h"
 #include "cApp.h"
 #include "config.h"
 #include "icon/icon.xpm"
@@ -15,28 +16,76 @@ wxBEGIN_EVENT_TABLE(cMain, wxFrame)
 wxEND_EVENT_TABLE();
 
 
-cMain::cMain() : wxFrame(nullptr, wxID_ANY, "Fate Client Injector", wxDefaultPosition, wxSize(297.5, 162.5), wxMINIMIZE_BOX | wxSYSTEM_MENU | wxCAPTION | wxCLOSE_BOX | wxCLIP_CHILDREN) {
+cMain::cMain() : wxFrame(nullptr, wxID_ANY, "Fate Client Injector", wxDefaultPosition, wxDefaultSize, wxMINIMIZE_BOX | wxSYSTEM_MENU | wxCAPTION | wxCLOSE_BOX | wxCLIP_CHILDREN) {
     wxIcon icon(icon_xpm); // icons are shit to do but the technike is actually quite nice
     this->SetIcon(icon);
     this->SetBackgroundColour(wxColour(255, 255, 255, 255));
 
     mainPanel = new wxPanel(this, wxID_ANY);
-	btn_Inject = new wxButton(mainPanel, 101, "Inject", wxPoint(5, 5), wxSize(100, 40));
-   	btn_Hide = new wxButton(mainPanel, 102, "Hide Menu", wxPoint(5, 50), wxSize(100, 20));
-    btn_Select = new wxButton(mainPanel, 103, "Select", wxPoint(5, 75), wxSize(60, 20));
-	txt_Name = new wxTextCtrl(mainPanel, wxID_ANY, "minecraft.windows.exe", wxPoint(110, 5), wxSize(165, 20));
-	check_Custom = new wxCheckBox(mainPanel, 201, "Custom Target", wxPoint(110, 30), wxSize(165, 20));
-	check_Auto = new wxCheckBox(mainPanel, 202, "Auto Inject", wxPoint(110, 50), wxSize(130, 20));
-	txt_Delay = new wxTextCtrl(mainPanel, wxID_ANY, "5", wxPoint(245, 50), wxSize(30, 20), wxTE_CENTRE, wxTextValidator(wxFILTER_NUMERIC));
+    const int gap = FromDIP(5);
+    btn_Inject = new wxButton(mainPanel, 101, "Inject", wxDefaultPosition, FromDIP(wxSize(100, 40)));
+    btn_Hide = new wxButton(mainPanel, 102, "Hide Menu");
+    btn_Select = new wxButton(mainPanel, 103, "Select");
+    txt_Name = new wxTextCtrl(mainPanel, wxID_ANY, "minecraft.windows.exe", wxDefaultPosition, wxSize(FromDIP(185), -1));
+    auto* pidLabel = new wxStaticText(mainPanel, wxID_ANY, "PID:");
+    txt_Pid = new wxTextCtrl(mainPanel, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0, wxTextValidator(wxFILTER_DIGITS));
+    txt_Pid->SetHint("Optional (overrides EXE)");
+    check_Custom = new wxCheckBox(mainPanel, 201, "Custom Target");
+    check_Auto = new wxCheckBox(mainPanel, 202, "Auto Inject");
+    check_Auto->SetToolTip("Uses the EXE name. Clear the PID to enable Auto Inject.");
+    txt_Delay = new wxTextCtrl(mainPanel, wxID_ANY, "5", wxDefaultPosition, wxSize(FromDIP(35), -1), wxTE_CENTRE, wxTextValidator(wxFILTER_NUMERIC));
     txt_Delay->SetMaxLength(2);
-	txt_Path = new wxTextCtrl(mainPanel, wxID_ANY, "Click \"Select\" to select the dll file", wxPoint(70, 75), wxSize(205, 20));
+    txt_Path = new wxTextCtrl(mainPanel, wxID_ANY, dllPath, wxDefaultPosition, wxSize(FromDIP(225), -1));
+    for (auto* field : {txt_Name, txt_Pid, txt_Delay, txt_Path}) {
+        field->Bind(wxEVT_CHAR_HOOK, [field](wxKeyEvent& event) {
+            if (event.GetModifiers() == wxMOD_CONTROL && event.GetKeyCode() == 'A') {
+                field->SelectAll();
+                return;
+            }
+            event.Skip();
+        });
+    }
+
+    auto* buttons = new wxBoxSizer(wxVERTICAL);
+    buttons->Add(btn_Inject, 0, wxEXPAND | wxBOTTOM, gap);
+    buttons->Add(btn_Hide, 0, wxEXPAND);
+
+    auto* pidRow = new wxBoxSizer(wxHORIZONTAL);
+    pidRow->Add(pidLabel, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, gap);
+    pidRow->Add(txt_Pid, 1, wxEXPAND);
+    auto* autoRow = new wxBoxSizer(wxHORIZONTAL);
+    autoRow->Add(check_Auto, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, gap);
+    autoRow->Add(txt_Delay, 0, wxALIGN_CENTER_VERTICAL);
+    auto* targetFields = new wxBoxSizer(wxVERTICAL);
+    targetFields->Add(txt_Name, 0, wxEXPAND | wxBOTTOM, gap);
+    targetFields->Add(pidRow, 0, wxEXPAND | wxBOTTOM, gap);
+    targetFields->Add(check_Custom, 0, wxBOTTOM, gap);
+    targetFields->Add(autoRow, 0, wxEXPAND);
+
+    auto* targetRow = new wxBoxSizer(wxHORIZONTAL);
+    targetRow->Add(buttons, 0, wxRIGHT, gap);
+    targetRow->Add(targetFields, 1, wxEXPAND);
+    auto* dllRow = new wxBoxSizer(wxHORIZONTAL);
+    dllRow->Add(btn_Select, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, gap);
+    dllRow->Add(txt_Path, 1, wxALIGN_CENTER_VERTICAL);
+    auto* panelLayout = new wxBoxSizer(wxVERTICAL);
+    panelLayout->Add(targetRow, 0, wxEXPAND | wxALL, gap);
+    panelLayout->Add(dllRow, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, gap);
+    mainPanel->SetSizer(panelLayout);
+
     CreateStatusBar(1);
     SetStatusText("Version 1.0 | Made by youtube.com/fligger", 0);
+    auto* windowLayout = new wxBoxSizer(wxVERTICAL);
+    windowLayout->Add(mainPanel, 1, wxEXPAND);
+    SetSizerAndFit(windowLayout);
 
-    
+    txt_Pid->Bind(wxEVT_TEXT, [this](wxCommandEvent& event) {
+        check_Auto->Enable(txt_Pid->IsEmpty());
+        event.Skip();
+    });
+
     check_Custom->SetValue(customProcName);
     txt_Delay->SetLabel(delaystr);
-    txt_Path->SetLabel(dllPath);
     if (customProcName) {
         txt_Name->SetLabel(procName);
     }
@@ -68,9 +117,18 @@ void cMain::OnInjectButtonExecute(wxCommandEvent& evt, cMain* ref) {
     std::string debug;
 
     DWORD procId = 0;
-
-    procId = GetProcId(ref->txt_Name->GetValue().mb_str());
-
+    wxString pidText = ref->txt_Pid->GetValue();
+    pidText.Trim().Trim(false);
+    if (pidText.empty()) {
+        procId = GetProcId(ref->txt_Name->GetValue().mb_str());
+    } else {
+        unsigned long pid = 0;
+        if (pidText.find_first_not_of("0123456789") != wxString::npos || !pidText.ToULong(&pid) || !pid) {
+            ref->SetStatusText("Invalid PID: use a positive decimal number.", 0);
+            return;
+        }
+        procId = static_cast<DWORD>(pid);
+    }
 
     if (procId == 0) {
 
@@ -83,14 +141,19 @@ void cMain::OnInjectButtonExecute(wxCommandEvent& evt, cMain* ref) {
     std::ifstream test(wStrPath.c_str()); // test if file path is valid
     if (!test) {
 
-        debug = "Process found! | " + std::to_string(procId) + " | invalid file path";
+        debug = "PID " + std::to_string(procId) + " | invalid file path";
         ref->SetStatusText(debug, 0);
         return;
     }
 
-    SetAccessControl(wStrPath, L"S-1-15-2-1");
-    performInjection(procId, wStrPath.c_str());
-    debug = "Process found! | " + std::to_string(procId) + " | valid file path | Injected!";
+    GrantAppContainerAccess(wStrPath, L"S-1-15-2-1");  // UWP: файл + папка, итог в логе
+    InjectResult res = performInjectionEx(procId, wStrPath.c_str());
+    if (res.ok)
+        debug = "Process found! | " + std::to_string(procId) + " | valid file path | Injected! HMODULE=" +
+                std::to_string((uintptr_t)res.remoteModule);
+    else
+        debug = "Inject FAILED at [" + std::string(res.step.begin(), res.step.end()) + "] | pid=" +
+                std::to_string(procId) + " | see console/log";
     ref->SetStatusText(debug, 0);
 
 
@@ -144,6 +207,7 @@ bool cheapThreadFix = false;
 void cMain::OnAutoCheckBox(wxCommandEvent& evt) {
     if (check_Auto->IsChecked()) {
         txt_Name->Disable();
+        txt_Pid->Disable();
         txt_Path->Disable();
         txt_Delay->Disable();
         btn_Select->Disable();
@@ -165,6 +229,7 @@ void cMain::disableAutoInject() {
     if (check_Custom->IsChecked()) {
         txt_Name->Enable();
     }
+    txt_Pid->Enable();
     txt_Path->Enable();
     txt_Delay->Enable();
     btn_Select->Enable();
@@ -222,9 +287,14 @@ bool cMain::loopInject() {
             cheapThreadFix = false;
             return true;
         }
-        SetAccessControl(wStrPath, L"S-1-15-2-1");
-        performInjection(procId, wStrPath.c_str());
-        debug = "Process found! | " + std::to_string(procId) + " | valid file path | Injected!";
+        GrantAppContainerAccess(wStrPath, L"S-1-15-2-1");  // UWP: файл + папка, итог в логе
+        InjectResult res = performInjectionEx(procId, wStrPath.c_str());
+        if (res.ok)
+            debug = "Process found! | " + std::to_string(procId) + " | valid file path | Injected! HMODULE=" +
+                    std::to_string((uintptr_t)res.remoteModule);
+        else
+            debug = "AutoInject FAILED at [" + std::string(res.step.begin(), res.step.end()) + "] | pid=" +
+                    std::to_string(procId) + " | see console/log";
         SetStatusText(debug, 0);
         oldProcId = procId;
 

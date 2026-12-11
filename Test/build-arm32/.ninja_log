@@ -1,0 +1,6 @@
+# ninja log v7
+5	822	7957109198579057	CMakeFiles/TestHost.dir/host/main.cpp.obj	85f0ca7eb8893611
+893	1138	7957096660031192	CMakeFiles/FateInjectorTestDLL.dir/dll/main.cpp.obj	89aefc6ad1175c3a
+5	70	7957097947385378	out/TestHost.exe	bda728ad9f9506c1
+1096	1173	7957097477001934	out/libFateInjectorTestDLL.dll	702648bdf2a591d2
+1096	1173	7957097477001934	libFateInjectorTestDLL.dll.a	702648bdf2a591d2

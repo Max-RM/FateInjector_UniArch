@@ -3,6 +3,7 @@ cMain.cpp
 config.cpp      
 FixFilePerms.cpp
 inject.cpp
+InjectLog.cpp
 pch.cpp
 taskBarIcon.cpp
 icon.rc)

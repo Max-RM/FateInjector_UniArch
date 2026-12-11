@@ -13,6 +13,7 @@ public:
 	wxButton *btn_Hide = nullptr;
 	wxButton *btn_Select = nullptr;
 	wxTextCtrl *txt_Name = nullptr;
+	wxTextCtrl *txt_Pid = nullptr;
 	wxTextCtrl *txt_Delay = nullptr;
 	wxTextCtrl *txt_Path = nullptr;
 	wxBoxSizer *sizer = nullptr;

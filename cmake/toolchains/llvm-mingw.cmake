@@ -1,0 +1,25 @@
+set(CMAKE_SYSTEM_NAME Windows)
+set(CMAKE_SYSTEM_VERSION 1)
+
+set(LLVM_MINGW_ROOT "C:/llvm-mingw" CACHE PATH "Path to llvm-mingw root")
+if(NOT DEFINED FATE_LLVM_ARCH)
+    set(FATE_LLVM_ARCH "x86_64" CACHE STRING "llvm-mingw architecture")
+endif()
+set(supported_architectures x86_64 i686 armv7 aarch64)
+if(NOT FATE_LLVM_ARCH IN_LIST supported_architectures)
+    message(FATAL_ERROR "Unsupported llvm-mingw architecture: ${FATE_LLVM_ARCH}")
+endif()
+
+set(CMAKE_SYSTEM_PROCESSOR "${FATE_LLVM_ARCH}")
+list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES LLVM_MINGW_ROOT FATE_LLVM_ARCH)
+
+set(triple "${FATE_LLVM_ARCH}-w64-mingw32")
+set(CMAKE_C_COMPILER "${LLVM_MINGW_ROOT}/bin/${triple}-clang.exe")
+set(CMAKE_CXX_COMPILER "${LLVM_MINGW_ROOT}/bin/${triple}-clang++.exe")
+set(CMAKE_RC_COMPILER "${LLVM_MINGW_ROOT}/bin/${triple}-windres.exe")
+
+set(CMAKE_FIND_ROOT_PATH "${LLVM_MINGW_ROOT}/${triple}")
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)

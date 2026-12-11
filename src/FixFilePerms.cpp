@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "FixFilePerms.h"
+#include "InjectLog.h"
 
 //	WARNING: This code is shamelessly stolen from Wunkolo's UWPDdumper project :|
 //	https://github.com/Wunkolo/UWPDumper
@@ -37,7 +38,10 @@ void SetAccessControl(std::wstring &ExecutableName, const wchar_t* AccessString)
 		) == ERROR_SUCCESS
 		)
 	{
-		ConvertStringSidToSidW(AccessString, &SecurityIdentifier);
+		if (!ConvertStringSidToSidW(AccessString, &SecurityIdentifier)) {
+			InjLog(L"[acl] ConvertStringSidToSidW(%s) failed: %s", AccessString,
+			       WinErrText(GetLastError()).c_str());
+		}
 		if (SecurityIdentifier != nullptr)
 		{
 			ExplicitAccess.grfAccessPermissions = GENERIC_READ | GENERIC_EXECUTE;
@@ -56,7 +60,7 @@ void SetAccessControl(std::wstring &ExecutableName, const wchar_t* AccessString)
 				) == ERROR_SUCCESS
 				)
 			{
-				SetNamedSecurityInfoW(
+				DWORD se = SetNamedSecurityInfoW(
 					const_cast<wchar_t*>(ExecutableName.c_str()),
 					SE_FILE_OBJECT,
 					SecurityInfo,
@@ -65,8 +69,20 @@ void SetAccessControl(std::wstring &ExecutableName, const wchar_t* AccessString)
 					AccessControlNew,
 					nullptr
 				);
+				if (se != ERROR_SUCCESS) {
+					InjLog(L"[acl] SetNamedSecurityInfoW(\"%s\") failed: %s",
+					       ExecutableName.c_str(), WinErrText(se).c_str());
+				}
+			}
+			else {
+				InjLog(L"[acl] SetEntriesInAclW failed: %s",
+				       WinErrText(GetLastError()).c_str());
 			}
 		}
+	}
+	else {
+		InjLog(L"[acl] GetNamedSecurityInfoW(\"%s\") failed: %s", ExecutableName.c_str(),
+		       WinErrText(GetLastError()).c_str());
 	}
 	if (SecurityDescriptor)
 	{
@@ -76,4 +92,59 @@ void SetAccessControl(std::wstring &ExecutableName, const wchar_t* AccessString)
 	{
 		LocalFree(reinterpret_cast<HLOCAL>(AccessControlNew));
 	}
+}
+
+// Проверяет наличие ACE для SID простым чтением DACL (best-effort).
+static bool HasAceForSid(const wchar_t* path, const wchar_t* accessString) {
+    PSID want = nullptr;
+    if (!ConvertStringSidToSidW(accessString, &want))
+        return false;
+    bool found = false;
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    PACL dacl = nullptr;
+    if (GetNamedSecurityInfoW(path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+                              nullptr, nullptr, &dacl, nullptr, &sd) == ERROR_SUCCESS &&
+        dacl) {
+        for (DWORD i = 0; i < dacl->AceCount && !found; i++) {
+            void* ace = nullptr;
+            if (GetAce(dacl, i, &ace) && ace) {
+                // ACCESS_ALLOWED_ACE: SidStart сразу за заголовком+маской.
+                PSID sid = (PSID)((BYTE*)ace + sizeof(ACE_HEADER) + sizeof(ACCESS_MASK));
+                if (EqualSid(sid, want))
+                    found = true;
+            }
+        }
+    }
+    if (sd)
+        LocalFree(sd);
+    if (want)
+        LocalFree(want);
+    return found;
+}
+
+bool GrantAppContainerAccess(const std::wstring& path, const wchar_t* AccessString) {
+    bool allOk = true;
+    // 1) сам файл
+    {
+        std::wstring p = path;
+        SetAccessControl(p, AccessString);
+        bool ok = HasAceForSid(path.c_str(), AccessString);
+        InjLog(L"[acl] file \"%s\" ACE %s: %s", path.c_str(), AccessString,
+               ok ? L"OK" : L"NOT PRESENT (see [acl] errors above; non-fatal for non-UWP targets)");
+        allOk = allOk && ok;
+    }
+    // 2) родительская папка (traverse для AppContainer)
+    {
+        size_t pos = path.find_last_of(L"\\/");
+        if (pos != std::wstring::npos && pos > 0) {
+            std::wstring dir = path.substr(0, pos);
+            std::wstring d = dir;
+            SetAccessControl(d, AccessString);
+            bool ok = HasAceForSid(dir.c_str(), AccessString);
+            InjLog(L"[acl] dir \"%s\" ACE %s: %s", dir.c_str(), AccessString,
+                   ok ? L"OK" : L"NOT PRESENT");
+            allOk = allOk && ok;
+        }
+    }
+    return allOk;
 }

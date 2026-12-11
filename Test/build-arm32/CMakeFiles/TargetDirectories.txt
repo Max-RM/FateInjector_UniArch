@@ -1,0 +1,4 @@
+C:/Users/Max/Documents/GitHub/FateInjector-master/Test/build-arm32/CMakeFiles/TestHost.dir
+C:/Users/Max/Documents/GitHub/FateInjector-master/Test/build-arm32/CMakeFiles/FateInjectorTestDLL.dir
+C:/Users/Max/Documents/GitHub/FateInjector-master/Test/build-arm32/CMakeFiles/edit_cache.dir
+C:/Users/Max/Documents/GitHub/FateInjector-master/Test/build-arm32/CMakeFiles/rebuild_cache.dir
